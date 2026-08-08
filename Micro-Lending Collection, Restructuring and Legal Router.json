@@ -1,0 +1,1013 @@
+{
+  "name": "Micro-Lending Collection, Restructuring and Legal Router",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this delinquent loan account and return ONLY a JSON object, no prose, no markdown fences.\n\nAccount data:\nCustomer: {{ $json.customer_name }}\nDays past due: {{ $json.days_past_due }}\nPrincipal balance: {{ $json.principal_balance }}\nLast payment date: {{ $json.last_payment_date }}\nLast payment amount: {{ $json.last_payment_amount }}\nMessage history: {{ $json.message_history }}\n\nReturn this exact JSON shape:\n{\n  \"risk_tier\": \"low\" | \"medium\" | \"high\",\n  \"sentiment_score\": number between -1 and 1,\n  \"confidence\": number between 0 and 1,\n  \"rationale\": \"one sentence explanation\"\n}\n\nGuidance: low = usually pays, isolated lateness, engages positively. medium = struggling but responsive/engaging. high = non-responsive, repeat default, or hostile/no engagement.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a credit risk and sentiment analyst for a consumer lending platform. You classify delinquent accounts into a risk tier and sentiment score based on payment history and communication tone. You always respond with valid JSON only."
+        }
+      },
+      "id": "c93baef6-7a6e-4244-ae32-39924964f3b8",
+      "name": "Risk & Sentiment Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $json.output;\nconst validTiers = ['low', 'medium', 'high'];\n\nif (!validTiers.includes(parsed.risk_tier)) {\n  parsed.risk_tier = 'review';\n  parsed.confidence = 0;\n  parsed.rationale = (parsed.rationale || '') + ' [invalid risk_tier defaulted to review]';\n}\n\nif (parsed.risk_tier === 'medium' && parsed.sentiment_score < -0.3) {\n  parsed.risk_tier = 'high';\n  parsed.rationale += ' [escalated to high: negative sentiment override]';\n}\n\nreturn {\n  json: {\n    ...$('Loop Accounts').item.json,\n    ...parsed\n  }\n};"
+      },
+      "id": "8a21ecac-8402-4061-9737-1f6406cd28de",
+      "name": "Parse AI Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.confidence }}",
+              "rightValue": 0.6,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "id": "26ad9378-5ee6-4653-ab00-b8291d7b41fe"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0dad0202-deb8-4be1-bda9-7da14ed24dad",
+      "name": "Confidence Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        272,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "action_taken",
+              "value": "human_review_queue",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "status",
+              "value": "pending_review",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "82ea8ebf-8679-44d8-8c47-160471432c1d",
+      "name": "Flag for Human Review",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        496,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.risk_tier }}",
+                    "rightValue": "low",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "d3b1e1c2-e821-43e9-8cef-1822405968ed"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LOW"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.risk_tier }}",
+                    "rightValue": "medium",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "9debb631-08b8-4ae0-afe9-330f427d481b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MEDIUM"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.risk_tier }}",
+                    "rightValue": "high",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "2075119b-7148-40b0-a0d0-d1309a89634f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "HIGH"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "6b466602-6785-476c-8035-e59d4cad6678",
+      "name": "Route by Risk Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $json;\nconst legal_package = {\n  account_id: a.account_id,\n  customer_name: a.customer_name,\n  principal_balance: a.principal_balance,\n  days_past_due: a.days_past_due,\n  last_payment_date: a.last_payment_date,\n  last_payment_amount: a.last_payment_amount,\n  ai_rationale: a.rationale,\n  sentiment_score: a.sentiment_score,\n  referral_date: new Date().toISOString()\n};\n\nconst html_report = `\n<div style=\"font-family: Arial, sans-serif; max-width: 600px; margin: auto; color: #1a1a1a;\">\n  <h2 style=\"border-bottom: 2px solid #b91c1c; padding-bottom: 8px; color: #b91c1c;\">Legal Escalation — Account ${a.account_id}</h2>\n  <table style=\"width:100%; border-collapse: collapse; margin-top: 16px;\">\n    <tr><td style=\"padding:6px 0; font-weight:bold;\">Customer</td><td>${a.customer_name}</td></tr>\n    <tr><td style=\"padding:6px 0; font-weight:bold;\">Principal Balance</td><td>₦${Number(a.principal_balance).toLocaleString()}</td></tr>\n    <tr><td style=\"padding:6px 0; font-weight:bold;\">Days Past Due</td><td>${a.days_past_due}</td></tr>\n    <tr><td style=\"padding:6px 0; font-weight:bold;\">Last Payment</td><td>${a.last_payment_date} (₦${Number(a.last_payment_amount).toLocaleString()})</td></tr>\n    <tr><td style=\"padding:6px 0; font-weight:bold;\">Sentiment Score</td><td>${a.sentiment_score}</td></tr>\n  </table>\n  <p style=\"margin-top:20px;\"><strong>Case Summary:</strong> ${a.rationale}</p>\n  <p style=\"margin-top:24px; font-size: 13px; color: #555;\">Referral generated ${new Date().toLocaleDateString()} — for legal/collections review and next-step determination.</p>\n</div>`;\n\nreturn { json: { ...a, legal_package, html_report } };"
+      },
+      "id": "b2b050f3-9f18-4c03-ac33-1f11e1048e03",
+      "name": "Compile Legal Package",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "=oganaikenna@gmail.com",
+        "subject": "=Legal Referral - Account {{ $json.account_id }}",
+        "message": "={{ $json.html_report }}",
+        "options": {
+          "appendAttribution": true
+        }
+      },
+      "id": "5ca9e2c6-185d-4240-982e-f21141f7627f",
+      "name": "Send Legal Referral",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        240
+      ],
+      "webhookId": "992f14fd-8bab-490e-b0c2-67725678cc02",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "m4e80p3BqbGY0vfO",
+          "name": "Gmail account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "execution_log",
+          "mode": "list",
+          "cachedResultName": "execution_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "account_id": "={{ $json.account_id }}",
+            "sentiment_score": "={{ $json.sentiment_score }}",
+            "confidence": "={{ $json.confidence }}",
+            "risk_tier": "={{ $json.risk_tier }}",
+            "rationale": "={{ $json.rationale }}",
+            "action_taken": "={{ $json.action_taken }}",
+            "status": "={{ $json.status }}",
+            "channel": "={{ $json.channel }}",
+            "message_reference": "={{ $json.message_reference }}",
+            "execution_id": "={{ $json.execution_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "log_id",
+              "displayName": "log_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "account_id",
+              "displayName": "account_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "risk_tier",
+              "displayName": "risk_tier",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment_score",
+              "displayName": "sentiment_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rationale",
+              "displayName": "rationale",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action_taken",
+              "displayName": "action_taken",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_reference",
+              "displayName": "message_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "run_at",
+              "displayName": "run_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9d76045f-f3fe-4e89-a472-57070ed34ae6",
+      "name": "Log Execution",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1376,
+        96
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "H0yINuCX39ZtTf7i",
+          "name": "Postgres account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -224,
+        288
+      ],
+      "id": "8c95d205-ab3f-4f7d-9592-dd96a45c9f33",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "x0Xx1FY1r4JD1BYe",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "7980f5d4-6f76-46b3-a978-cce3e7ba28ae",
+      "name": "Loop Accounts",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -480,
+        80
+      ],
+      "executeOnce": false,
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT a.account_id, a.customer_name, a.phone_number, a.email, a.principal_balance, \n       a.days_past_due, a.loan_product, a.last_payment_date, a.last_payment_amount, \n       i.message_history\nFROM accounts a\nLEFT JOIN interactions i ON i.account_id = a.account_id\nWHERE a.status = 'delinquent'\n  AND a.days_past_due > 0\n  AND (a.last_contacted_date IS NULL OR a.last_contacted_date < CURRENT_DATE)\nORDER BY a.days_past_due DESC;",
+        "options": {}
+      },
+      "id": "9bbf20e7-f503-400c-b453-0f13fdf4e140",
+      "name": "Fetch Delinquent Accounts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -736,
+        80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "H0yINuCX39ZtTf7i",
+          "name": "Postgres account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"risk_tier\": \"low\",\n  \"sentiment_score\": 0.8,\n  \"confidence\": 0.9,\n  \"rationale\": \"The customer is only slightly past due with a recent substantial payment and no negative communication.\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        -64,
+        320
+      ],
+      "id": "b5802af1-4cff-4fee-8fbd-021da9b301a1",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = { ...$('Parse AI Output').item.json };\noriginal.rationale = (original.rationale || '').replace(/,/g, ';');\n\nlet reference = null;\nlet channel = null;\n\ntry {\n  reference = $('SMS Reminder').item.json.sid;\n  channel = 'sms';\n} catch (e) {}\n\ntry {\n  reference = $('Restructuring Offer').item.json.messages[0].id;\n  channel = 'whatsapp';\n} catch (e) {}\n\ntry {\n  reference = $('Send Legal Referral').item.json.id;\n  channel = 'email_legal';\n} catch (e) {}\n\ntry {\n  $('Flag for Human Review').item.json.action_taken;\n  channel = channel || 'human_review';\n} catch (e) {}\n\nconst action_taken = channel === 'human_review' ? 'human_review_queue' : channel;\nconst status = channel === 'human_review' ? 'pending_review' : 'sent';\n\nconst execution_id =\n`COL-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${original.account_id}-${Math.random().toString(36).substring(2,6).toUpperCase()}`\n\nreturn {\n  json: {\n    ...original,\n    execution_id,\n    message_reference: reference,\n    channel: channel || 'unknown',\n    action_taken,\n    status\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        96
+      ],
+      "id": "87bb979f-7879-48fc-97e8-0e027d5def1a",
+      "name": "Prepare Log Data"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1218485808016103",
+        "recipientPhoneNumber": "={{ $json.phone_number }}",
+        "textBody": "=Hi {{ $json.customer_name }}, we'd like to help you get back on track with a flexible repayment plan. Reply YES to get started, or view your options: https://your-ngrok.ngrok-free.app/restructure/{{ $json.account_id }}",
+        "additionalFields": {}
+      },
+      "id": "b744badb-f2ff-481e-ab5e-a3ed375a8861",
+      "name": "Restructuring Offer",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        752,
+        32
+      ],
+      "webhookId": "96844baa-04d8-4c17-bcfe-5b442c63b3f8",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "CIeBeXfTNwYK3Gkb",
+          "name": "WhatsApp account 11"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "from": "+14246772281",
+        "to": "={{ $json.phone_number }}",
+        "toWhatsapp": true,
+        "message": "=Hi {{ $json.customer_name }}, your loan payment of ₦{{ $json.principal_balance }} is currently past due. Settle it securely here: https://your-ngrok.ngrok-free.app/pay/{{ $json.account_id }}",
+        "options": {}
+      },
+      "id": "062d260c-8124-4738-b996-6041aea16970",
+      "name": "SMS Reminder",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        752,
+        -288
+      ],
+      "credentials": {
+        "twilioApi": {
+          "id": "1HPv2dDFYQZz7R4b",
+          "name": "Twilio account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "accounts",
+          "mode": "list",
+          "cachedResultName": "accounts"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "account_id": "={{ $json.account_id }}",
+            "last_contacted_date": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "account_id"
+          ],
+          "schema": [
+            {
+              "id": "account_id",
+              "displayName": "account_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "phone_number",
+              "displayName": "phone_number",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "principal_balance",
+              "displayName": "principal_balance",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "days_past_due",
+              "displayName": "days_past_due",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "loan_product",
+              "displayName": "loan_product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "last_payment_date",
+              "displayName": "last_payment_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "last_payment_amount",
+              "displayName": "last_payment_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "last_contacted_date",
+              "displayName": "last_contacted_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1584,
+        96
+      ],
+      "id": "7082b7a8-68f3-41b9-9080-03b50127e143",
+      "name": "Mark Account Contacted",
+      "credentials": {
+        "postgres": {
+          "id": "H0yINuCX39ZtTf7i",
+          "name": "Postgres account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    COUNT(*) AS accounts_processed,\n\n    COUNT(*) FILTER (\n        WHERE risk_tier = 'low'\n    ) AS low_count,\n\n    COUNT(*) FILTER (\n        WHERE risk_tier = 'medium'\n    ) AS medium_count,\n\n    COUNT(*) FILTER (\n        WHERE risk_tier = 'high'\n    ) AS high_count,\n\n    COUNT(*) FILTER (\n        WHERE channel = 'sms'\n    ) AS sms_sent,\n\n    COUNT(*) FILTER (\n        WHERE channel = 'whatsapp'\n    ) AS whatsapp_sent,\n\n    COUNT(*) FILTER (\n        WHERE channel = 'email_legal'\n    ) AS legal_referrals,\n\n    COUNT(*) FILTER (\n        WHERE action_taken = 'human_review_queue'\n    ) AS human_reviews,\n\n    COUNT(*) FILTER (\n        WHERE status = 'sent'\n    ) AS successful_actions,\n\n    COUNT(*) FILTER (\n        WHERE status = 'pending_review'\n    ) AS pending_reviews,\n\n    ROUND(AVG(confidence),2) AS avg_confidence\n\nFROM execution_log\n\nWHERE DATE(run_at) = CURRENT_DATE;",
+        "options": {}
+      },
+      "id": "52a20c9f-b88f-4912-8ff2-9d4ae8a0dec0",
+      "name": "Fetch Daily Stats",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -592,
+        -240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "H0yINuCX39ZtTf7i",
+          "name": "Postgres account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $json;\nconst summary = `Daily Collections Run — ${new Date().toLocaleDateString()}\n\nAccounts processed: ${s.accounts_processed}\n  Low risk: ${s.low_count}\n  Medium risk: ${s.medium_count}\n  High risk: ${s.high_count}\n\nlegal referrals: ${s.legal_referrals}\nHuman review queue: ${s.human_reviews}\n\nSMS sent: ${s.sms_sent}\nWhatsApp sent: ${s.whatsapp_sent}\n\nAverage AI confidence: ${s.avg_confidence}`;\n\nreturn { json: { summary } };"
+      },
+      "id": "ed42beaa-6674-4bb5-af7b-dd0cb4095a09",
+      "name": "Format Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -352,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "=oganaikenna@gmail.com",
+        "subject": "=Daily Collections Run Summary",
+        "emailType": "text",
+        "message": "=={{ $json.summary }}",
+        "options": {}
+      },
+      "id": "44939d61-c22c-44a9-a989-4cb3bc12a4f5",
+      "name": "Send Summary Report1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        -208
+      ],
+      "webhookId": "992f14fd-8bab-490e-b0c2-67725678cc02",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "m4e80p3BqbGY0vfO",
+          "name": "Gmail account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -992,
+        80
+      ],
+      "id": "a390aeb6-3e04-4862-9182-e37e7d5de6b5",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Risk & Sentiment Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "Confidence Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confidence Check": {
+      "main": [
+        [
+          {
+            "node": "Route by Risk Tier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag for Human Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag for Human Review": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Risk Tier": {
+      "main": [
+        [
+          {
+            "node": "SMS Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restructuring Offer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compile Legal Package",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag for Human Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Legal Package": {
+      "main": [
+        [
+          {
+            "node": "Send Legal Referral",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Legal Referral": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Execution": {
+      "main": [
+        [
+          {
+            "node": "Mark Account Contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Risk & Sentiment Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Accounts": {
+      "main": [
+        [
+          {
+            "node": "Fetch Daily Stats",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Risk & Sentiment Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Delinquent Accounts": {
+      "main": [
+        [
+          {
+            "node": "Loop Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Risk & Sentiment Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Log Data": {
+      "main": [
+        [
+          {
+            "node": "Log Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restructuring Offer": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Reminder": {
+      "main": [
+        [
+          {
+            "node": "Prepare Log Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Account Contacted": {
+      "main": [
+        [
+          {
+            "node": "Loop Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Daily Stats": {
+      "main": [
+        [
+          {
+            "node": "Format Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Summary Report1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Delinquent Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "3QMfiRuhevIgTsWj",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "78d9087d-bf63-43df-91dc-2c304d9399b8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1371a0f6e5edba75595477fbee1d22952e5a6d559218f48bc4a25926f084aad7"
+  },
+  "id": "6q0xi9uWART7EVUe",
+  "tags": []
+}

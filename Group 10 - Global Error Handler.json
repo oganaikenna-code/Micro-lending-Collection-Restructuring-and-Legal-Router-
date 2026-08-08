@@ -1,0 +1,89 @@
+{
+  "name": "Group 10 - Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "78313750-8ebd-46b7-b2ee-4f58c2f8b848",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $json;\nconst workflow = e.workflow || {};\nconst execution = e.execution || {};\nconst nodeError = e.trigger?.error || e.execution?.error || {};\n\nreturn {\n  json: {\n    workflow_name: workflow.name || 'Unknown workflow',\n    failed_node: nodeError.node?.name || 'Unknown node',\n    error_message: nodeError.message || JSON.stringify(e).slice(0, 500),\n    execution_id: execution.id || 'n/a',\n    execution_url: execution.url || '',\n    failed_at: new Date().toISOString()\n  }\n};"
+      },
+      "id": "62f51500-5051-401a-a42c-e518103c61cb",
+      "name": "Extract Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "=wizicolumba@gmail.com",
+        "subject": "=Workflow Failure  {{ $json.workflow_name }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width:600px;\">\n<h2 style=\"color:#b91c1c;\">Workflow Execution Failed</h2>\n<table style=\"width:100%; border-collapse:collapse;\">\n<tr><td style=\"font-weight:bold; padding:4px 0;\">Workflow</td><td>{{ $json.workflow_name }}</td></tr>\n<tr><td style=\"font-weight:bold; padding:4px 0;\">Failed Node</td><td>{{ $json.failed_node }}</td></tr>\n<tr><td style=\"font-weight:bold; padding:4px 0;\">Error</td><td>{{ $json.error_message }}</td></tr>\n<tr><td style=\"font-weight:bold; padding:4px 0;\">Execution ID</td><td>{{ $json.execution_id }}</td></tr>\n<tr><td style=\"font-weight:bold; padding:4px 0;\">Time</td><td>{{ $json.failed_at }}</td></tr>\n</table>\n<p style=\"margin-top:16px; font-size:13px; color:#555;\">Check the Executions tab in n8n for the full stack trace.</p>\n</div>",
+        "options": {}
+      },
+      "id": "0763f812-c404-46f9-9a68-3df667fd8f50",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        448,
+        0
+      ],
+      "webhookId": "error-handler-gmail-node",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "SxELyzs5iask0ZRA",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Error Details": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f4db5758-1dc3-4d38-a65c-89a421e531ea",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ec65b3196bb2957cc7341cc5019db88dbdf4fc7cef602b84da4e9ba8a2582863"
+  },
+  "id": "NlamYXnHdAS7IwVn",
+  "tags": []
+}
